@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.venv/
+*.log
+water_consumption_log.txt
+.DS_Store
