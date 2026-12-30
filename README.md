@@ -54,14 +54,19 @@ flowchart LR
 
 ## Irrigation logic
 
-The data center waits until every sensor has reported, then picks an irrigation level:
+The data center waits until every sensor has reported. Each reading then sets the highest level it
+allows, and the lowest of the three wins:
 
 | Level | Temperature | Humidity | Rain | Flow rate | Duration | Water |
 |---|---|---|---|---:|---:|---:|
-| **LOW** | 20–40 °C | 30–70 % | 20–50 mm | 5 L/s | 60 s | 300 L |
-| **MEDIUM** | 40–50 °C | 20–50 % | 10–30 mm | 10 L/s | 120 s | 1 200 L |
+| NONE | < 20 °C | > 70 % | > 50 mm | 0 | 0 | 0 |
+| **LOW** | 20–40 °C | 50–70 % | 30–50 mm | 5 L/s | 60 s | 300 L |
+| **MEDIUM** | 40–50 °C | 30–50 % | 10–30 mm | 10 L/s | 120 s | 1 200 L |
 | **HIGH** | > 50 °C | < 30 % | < 10 mm | 15 L/s | 180 s | 2 700 L |
-| NONE | any other case | | | 0 | 0 | 0 |
+
+For example, 45 °C with 15 % humidity and no rain gives MEDIUM: air and rain would allow HIGH, the
+temperature stops at MEDIUM. Every combination has an answer, and hotter, drier or less rainy
+conditions never get less water. The thresholds are illustrative, not agronomic advice.
 
 The water usage subscriber computes `flow rate × duration` for every command and appends it to
 `water_consumption_log.txt`.
@@ -102,21 +107,23 @@ python client/sensor_data_subscriber.py             # 4. (optional) live sensor 
 python client/sensor_data_publisher.py              # 5. sensors, a reading every 5 s
 ```
 
-Quick check of the sensor models without a broker:
+Quick checks without a broker:
 
 ```bash
-python test_model.py
+python test_model.py                                # sensor models
+python -m unittest test_irrigation                  # irrigation decision
 ```
 
 ## Project structure
 
 ```
-├── model/          # sensor descriptors: measure(), to_json(), to_senml(); irrigation history
-├── resource/       # MQTT resources: sensors that publish, irrigation actuator
-├── request/        # irrigation request descriptor
-├── client/         # sensor publisher, sensor monitor, water usage subscriber
-├── datacenter/     # data_processor.py: aggregation and irrigation decision
-└── test_model.py   # prints JSON and SenML for every model
+├── model/             # sensor descriptors: measure(), to_json(), to_senml(); irrigation history
+├── resource/          # MQTT resources: sensors that publish, irrigation actuator
+├── request/           # irrigation request descriptor
+├── client/            # sensor publisher, sensor monitor, water usage subscriber
+├── datacenter/        # data_processor.py: aggregation and irrigation decision
+├── test_model.py      # prints JSON and SenML for every model
+└── test_irrigation.py # irrigation decision and sensor readings
 ```
 
 ## Next steps
@@ -124,7 +131,6 @@ python test_model.py
 - Read broker host and port from environment variables instead of constants
 - Replace the random sensor values with real hardware (ESP32, DHT22, rain gauge)
 - Store readings in a time-series database and add a dashboard
-- Cover the irrigation thresholds with unit tests
 
 ## Author
 

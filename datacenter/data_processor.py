@@ -18,6 +18,20 @@ sensor_data = {
     "battery": None
 }
 
+# Livelli di irrigazione: nome, portata (L/s), durata (s)
+LEVELS = [("NONE", 0, 0), ("LOW", 5, 60), ("MEDIUM", 10, 120), ("HIGH", 15, 180)]
+
+def irrigation_level(temperature, humidity, rain):
+    """Ogni lettura indica il livello massimo che permette: vale il più basso dei tre.
+
+    Così ogni combinazione ha una risposta, e più caldo, aria più secca
+    o meno pioggia non riducono mai l'acqua.
+    """
+    by_temperature = 3 if temperature > 50 else 2 if temperature > 40 else 1 if temperature >= 20 else 0
+    by_humidity = 3 if humidity < 30 else 2 if humidity < 50 else 1 if humidity <= 70 else 0
+    by_rain = 3 if rain < 10 else 2 if rain < 30 else 1 if rain <= 50 else 0
+    return LEVELS[min(by_temperature, by_humidity, by_rain)]
+
 def process_data():
     temperature = sensor_data["temperature"]
     humidity = sensor_data["humidity"]
@@ -33,24 +47,8 @@ def process_data():
     print(f"Processed rain: {rain}")
     print(f"Processed battery: {battery}")
 
-    # Logica di irrigazione migliorata
-    level = "NONE"
-    flow_rate = 0
-    duration = 0
-
-    if 20 <= temperature <= 40 and 30 <= humidity <= 70 and 20 <= rain <= 50:
-        level = "LOW"
-        flow_rate = 5
-        duration = 60
-    elif 40 < temperature <= 50 and 20 <= humidity < 50 and 10 <= rain < 30:
-        level = "MEDIUM"
-        flow_rate = 10
-        duration = 120
-    elif temperature > 50 and humidity < 30 and rain < 10:
-        level = "HIGH"
-        flow_rate = 15
-        duration = 180
-    else:
+    level, flow_rate, duration = irrigation_level(temperature, humidity, rain)
+    if level == "NONE":
         print(f"Nessuna condizione soddisfatta: temperature={temperature}, humidity={humidity}, rain={rain}")
 
 
@@ -96,8 +94,8 @@ def on_message(client, userdata, msg):
         # Estrai il tipo di sensore dal topic MQTT
         sensor_type = msg.topic.split("/")[-1]
         if sensor_type in sensor_data:
-            # Estrarre il valore corretto in base al formato del payload
-            sensor_data[sensor_type] = payload.get("v") or payload.get("value")
+            # Estrarre il valore corretto in base al formato del payload (0 è una lettura valida)
+            sensor_data[sensor_type] = payload.get("v", payload.get("value"))
             print(f"Updated sensor data: {sensor_data}")
 
         # Processa i dati solo quando tutti i sensori hanno inviato valori
