@@ -54,8 +54,10 @@ flowchart LR
 
 ## Irrigation logic
 
-The data center waits until every sensor has reported. Each reading then sets the highest level it
-allows, and the lowest of the three wins:
+The data center waits until every sensor has reported, sends one command, then waits for new readings
+from all of them. If a sensor goes silent, no further command is sent.
+
+Each reading sets the highest level it allows, and the lowest of the three wins:
 
 | Level | Temperature | Humidity | Rain | Flow rate | Duration | Water |
 |---|---|---|---|---:|---:|---:|

@@ -11,16 +11,17 @@ def level(temperature, humidity, rain):
     return dc.irrigation_level(temperature, humidity, rain)[0]
 
 
-def send(**readings):
-    """Sends SenML readings to the data center and returns the irrigation commands it publishes."""
+def send(*rounds):
+    """Sends rounds of SenML readings to the data center and returns the irrigation commands it publishes."""
     published = []
     client = types.SimpleNamespace(publish=lambda topic, payload: published.append((topic, json.loads(payload))))
     dc.sensor_data.update(dict.fromkeys(dc.sensor_data))
     with contextlib.redirect_stdout(io.StringIO()):
-        for name, value in readings.items():
-            message = {"n": name, "v": value}
-            dc.on_message(client, None, types.SimpleNamespace(
-                topic=f"iot/sensor/{name}", payload=json.dumps(message).encode()))
+        for readings in rounds:
+            for name, value in readings.items():
+                message = {"n": name, "v": value}
+                dc.on_message(client, None, types.SimpleNamespace(
+                    topic=f"iot/sensor/{name}", payload=json.dumps(message).encode()))
     return [{item["n"]: item["v"] for item in payload} for topic, payload in published if topic == dc.TOPIC_IRRIGATION]
 
 
@@ -62,16 +63,28 @@ class IrrigationLevel(unittest.TestCase):
             self.assertEqual(level(*readings), "NONE")
 
 
+HOT_AND_DRY = dict(temperature=45, humidity=15, rain=0, battery=80)
+RAINY = dict(temperature=45, humidity=15, rain=60, battery=80)
+
+
 class SensorReadings(unittest.TestCase):
 
     def test_zero_is_a_reading(self):
-        commands = send(temperature=45, humidity=15, rain=0, battery=80)
+        commands = send(HOT_AND_DRY)
         self.assertEqual(len(commands), 1)
         self.assertEqual((commands[0]["medium_irrigation"], commands[0]["flow_rate"], commands[0]["duration"]),
                          (1, 10, 120))
 
     def test_no_command_until_every_sensor_has_reported(self):
-        self.assertEqual(send(temperature=45, humidity=15, rain=0), [])
+        self.assertEqual(send(dict(temperature=45, humidity=15, rain=0)), [])
+
+    def test_one_command_for_each_round_of_readings(self):
+        commands = send(HOT_AND_DRY, RAINY, HOT_AND_DRY)
+        self.assertEqual([c["flow_rate"] * c["duration"] for c in commands], [1200, 0, 1200])
+
+    def test_a_silent_sensor_stops_the_next_command(self):
+        without_rain = {name: value for name, value in HOT_AND_DRY.items() if name != "rain"}
+        self.assertEqual(len(send(HOT_AND_DRY, without_rain, without_rain)), 1)
 
 
 if __name__ == "__main__":

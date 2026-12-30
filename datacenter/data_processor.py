@@ -110,6 +110,9 @@ def on_message(client, userdata, msg):
             print("Published irrigation command in JSON format:")
             print(json.dumps(irrigation_senml, indent=4))
 
+            # Un solo comando per giro: per il prossimo servono letture nuove da tutti i sensori
+            sensor_data.update(dict.fromkeys(sensor_data))
+
     except Exception as e:
         print(f"Unexpected error: {e}")
 
